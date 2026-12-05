@@ -16,8 +16,9 @@ const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 // ===================================
 
-const BLUE = "#0F9FEC";
-const DARK = "#0A0A0A";
+const ACCENT = "#6C47FF"; // paars, stijl geinspireerd op StudioBinder
+const ACCENT_SOFT = "#F1EDFF";
+const DARK = "#1F1B2D";
 const GREEN = "#22C55E";
 const ORANGE = "#F59E0B";
 const RED = "#EF4444";
@@ -147,13 +148,13 @@ function ImageBox({ img, small }) {
 function Field({ label, children }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{label}</label>
+      <label className="block text-xs font-bold text-gray-800 uppercase tracking-widest mb-1">{label}</label>
       {children}
     </div>
   );
 }
 
-const inputCls = "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-400";
+const inputCls = "w-full border-0 border-b-2 border-gray-200 rounded-none bg-transparent px-1 py-2 text-sm focus:outline-none focus:border-violet-500 disabled:text-gray-500";
 
 export default function Shotz() {
   const [tab, setTab] = useState("projects");
@@ -319,11 +320,11 @@ export default function Shotz() {
   function openProject(p) { setActiveId(p.id); setShootIdx(0); setTab("shotlist"); }
 
   return (
-    <div className="min-h-screen w-full bg-gray-50 text-gray-900" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+    <div className="min-h-screen w-full bg-[#F6F5FB] text-gray-900" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       <header className="sticky top-0 z-40 bg-white border-b border-gray-200">
         <div className="flex items-center justify-between px-3 md:px-5 h-14">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: BLUE }}>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: ACCENT }}>
               <Aperture size={18} className="text-white" />
             </div>
             <span className="font-bold text-base hidden sm:block">Shotz</span>
@@ -332,7 +333,7 @@ export default function Shotz() {
             {[["projects","Projects",LayoutGrid],["shotlist","Shotlist",List],["shoot","Shoot",Play],["pdf","PDF",FileText]].map(([key,label,Icon]) => (
               <button key={key} onClick={() => setTab(key)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition"
-                style={tab === key ? { background: BLUE, color: "#fff" } : { color: "#475569" }}>
+                style={tab === key ? { background: ACCENT, color: "#fff" } : { color: "#475569" }}>
                 <Icon size={16} /> {label}
               </button>
             ))}
@@ -342,7 +343,7 @@ export default function Shotz() {
               className="text-xs md:text-sm border border-gray-200 rounded-lg px-2 py-1.5 font-medium focus:outline-none">
               {ROLES.map(r => <option key={r}>{r}</option>)}
             </select>
-            <button onClick={() => setShowShare(true)} className="w-9 h-9 rounded-lg flex items-center justify-center text-white" style={{ background: BLUE }}>
+            <button onClick={() => setShowShare(true)} className="w-9 h-9 rounded-lg flex items-center justify-center text-white" style={{ background: ACCENT }}>
               <Share2 size={16} />
             </button>
           </div>
@@ -360,7 +361,7 @@ export default function Shotz() {
         {tab !== "projects" && !activeProject && (
           <div className="text-center text-gray-400 text-sm py-16">
             Kies eerst een project.
-            <button onClick={() => setTab("projects")} className="block mx-auto mt-3 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: BLUE }}>Naar projecten</button>
+            <button onClick={() => setTab("projects")} className="block mx-auto mt-3 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>Naar projecten</button>
           </div>
         )}
         {tab === "shotlist" && activeProject && (
@@ -382,7 +383,7 @@ export default function Shotz() {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 flex">
         {[["projects","Projects",LayoutGrid],["shotlist","Shotlist",List],["shoot","Shoot",Play],["pdf","PDF",FileText]].map(([key,label,Icon]) => (
           <button key={key} onClick={() => setTab(key)} className="flex-1 flex flex-col items-center justify-center py-2 gap-0.5"
-            style={{ color: tab === key ? BLUE : "#94a3b8" }}>
+            style={{ color: tab === key ? ACCENT : "#94a3b8" }}>
             <Icon size={20} /><span className="text-[10px] font-medium">{label}</span>
           </button>
         ))}
@@ -422,7 +423,7 @@ function ProjectsTab({ projects, shotsByProject, onOpen, canEdit, onNew, onImpor
             <button onClick={onImport} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-600 bg-white">
               <Upload size={18} /> <span className="hidden sm:inline">Importeer Excel</span>
             </button>
-            <button onClick={onNew} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: BLUE }}>
+            <button onClick={onNew} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>
               <Plus size={18} /> <span className="hidden sm:inline">Nieuw project</span>
             </button>
           </div>
@@ -432,10 +433,10 @@ function ProjectsTab({ projects, shotsByProject, onOpen, canEdit, onNew, onImpor
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {projects.map(p => (
           <div key={p.id} onClick={() => onOpen(p)}
-            className="bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md hover:border-blue-300 transition cursor-pointer">
+            className="bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md hover:border-violet-300 transition cursor-pointer">
             <div className="flex items-start justify-between mb-3">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "#EFF6FF" }}>
-                <Film size={20} style={{ color: BLUE }} />
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: ACCENT_SOFT }}>
+                <Film size={20} style={{ color: ACCENT }} />
               </div>
               <span className="text-[11px] font-semibold px-2 py-1 rounded-full text-white" style={{ background: projectStatusColor(p.status) }}>{p.status}</span>
             </div>
@@ -456,7 +457,7 @@ function ProjectsTab({ projects, shotsByProject, onOpen, canEdit, onNew, onImpor
                     </button>
                   </>
                 )}
-                <button onClick={() => onOpen(p)} className="text-sm font-semibold px-3 py-1.5 rounded-lg text-white" style={{ background: BLUE }}>Open shotlist</button>
+                <button onClick={() => onOpen(p)} className="text-sm font-semibold px-3 py-1.5 rounded-lg text-white" style={{ background: ACCENT }}>Open shotlist</button>
               </div>
             </div>
           </div>
@@ -473,7 +474,7 @@ function projectStatusColor(status) {
   if (status === "Afgerond") return GREEN;
   if (status === "In productie") return ORANGE;
   if (status === "Gepland") return GRAY;
-  return BLUE;
+  return ACCENT;
 }
 
 function ShotlistTab(props) {
@@ -515,7 +516,7 @@ function ShotlistTab(props) {
           <option>Alle</option>{STATUSES.map(s => <option key={s}>{s}</option>)}
         </select>
         {canEdit && (
-          <button onClick={onAdd} className="flex items-center gap-1 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: BLUE }}>
+          <button onClick={onAdd} className="flex items-center gap-1 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>
             <Plus size={16} /> <span className="hidden sm:inline">Add Shot</span>
           </button>
         )}
@@ -535,14 +536,14 @@ function ShotlistTab(props) {
           <div className="hidden md:block bg-white rounded-xl border border-gray-200 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-left text-xs uppercase text-gray-500">
+                <tr className="border-b-2 border-gray-800 text-left text-xs uppercase tracking-widest text-gray-700">
                   <th className="px-3 py-3 font-semibold">Gedraaid</th>
                   {cols.map(c => <th key={c.key} className={`px-3 py-3 font-semibold ${c.wide ? "min-w-[200px]" : ""}`}>{c.label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {shots.map(s => (
-                  <tr key={s.id} onClick={() => onOpenDetail(s)} className="border-b border-gray-100 hover:bg-blue-50/40 cursor-pointer transition align-top">
+                  <tr key={s.id} onClick={() => onOpenDetail(s)} className="border-b border-gray-100 hover:bg-violet-50/40 cursor-pointer transition align-top">
                     <td className="px-3 py-3" onClick={e => e.stopPropagation()}><StatusDot status={s.status} onClick={() => cycleStatus(s.id)} canEdit={canEdit} /></td>
                     {cols.map(c => (
                       <td key={c.key} className={`px-3 py-3 ${c.nowrap ? "whitespace-nowrap" : ""} ${c.bold ? "font-bold" : ""} ${c.wide ? "text-gray-600" : ""}`}>{cellValue(c, s)}</td>
@@ -554,14 +555,14 @@ function ShotlistTab(props) {
           </div>
           <div className="md:hidden space-y-2">
             {shots.map(s => (
-              <div key={s.id} onClick={() => onOpenDetail(s)} className="bg-white rounded-xl border border-gray-200 p-3 flex items-center gap-3 active:bg-blue-50 transition">
+              <div key={s.id} onClick={() => onOpenDetail(s)} className="bg-white rounded-xl border border-gray-200 p-3 flex items-center gap-3 active:bg-violet-50 transition">
                 <div onClick={e => e.stopPropagation()}><StatusDot status={s.status} onClick={() => cycleStatus(s.id)} canEdit={canEdit} /></div>
                 <ImageBox img={s.img} small />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-sm">#{s.num}</span>
                     <span className="text-xs text-gray-400">{s.start}</span>
-                    <span className="text-[11px] px-1.5 py-0.5 rounded-md" style={{ background: "#EFF6FF", color: BLUE }}>{s.size}</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded-md" style={{ background: ACCENT_SOFT, color: ACCENT }}>{s.size}</span>
                   </div>
                   <p className="text-xs text-gray-500 truncate">{s.location}</p>
                   <p className="text-xs text-gray-700 truncate">{s.desc}</p>
@@ -586,7 +587,7 @@ function ShotlistTab(props) {
               <div className="p-3">
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-bold text-sm">#{s.num}</span>
-                  <span className="text-[11px] px-1.5 py-0.5 rounded-md" style={{ background: "#EFF6FF", color: BLUE }}>{s.size}</span>
+                  <span className="text-[11px] px-1.5 py-0.5 rounded-md" style={{ background: ACCENT_SOFT, color: ACCENT }}>{s.size}</span>
                 </div>
                 <p className="text-xs text-gray-700 line-clamp-2 mb-1">{s.desc}</p>
                 <p className="text-[11px] text-gray-400">{s.location}</p>
@@ -633,7 +634,7 @@ function ShotDetailModal({ shot, onClose, onSave, canEdit, canComment, role, onC
             {form.comments.length === 0 && <p className="text-xs text-gray-400">Nog geen opmerkingen.</p>}
             {form.comments.map((c, i) => (
               <div key={i} className="bg-gray-50 rounded-lg p-2.5">
-                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md text-white mr-2" style={{ background: c.role === "Client" ? DARK : BLUE }}>{c.role}</span>
+                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md text-white mr-2" style={{ background: c.role === "Client" ? DARK : ACCENT }}>{c.role}</span>
                 <span className="text-sm text-gray-700">{c.text}</span>
               </div>
             ))}
@@ -643,14 +644,14 @@ function ShotDetailModal({ shot, onClose, onSave, canEdit, canComment, role, onC
               <input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Plaats een opmerking..." className={inputCls}
                 onKeyDown={e=>{ if(e.key==="Enter"&&comment.trim()){ onComment(comment); setForm(f=>({...f,comments:[...f.comments,{role,text:comment}]})); setComment(""); }}} />
               <button onClick={()=>{ if(comment.trim()){ onComment(comment); setForm(f=>({...f,comments:[...f.comments,{role,text:comment}]})); setComment(""); }}}
-                className="px-3 rounded-lg text-white" style={{ background: BLUE }}><Send size={16}/></button>
+                className="px-3 rounded-lg text-white" style={{ background: ACCENT }}><Send size={16}/></button>
             </div>
           )}
         </div>
       </div>
       <div className="flex gap-2 mt-5">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm">Sluiten</button>
-        {canEdit && <button onClick={() => onSave(form)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: BLUE }}>Opslaan</button>}
+        {canEdit && <button onClick={() => onSave(form)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: ACCENT }}>Opslaan</button>}
       </div>
     </Modal>
   );
@@ -680,7 +681,7 @@ function AddShotModal({ onClose, onAdd, nextNum }) {
       </div>
       <div className="flex gap-2 mt-5">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm">Annuleren</button>
-        <button onClick={() => onAdd(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: BLUE }}>Add Shot</button>
+        <button onClick={() => onAdd(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: ACCENT }}>Add Shot</button>
       </div>
     </Modal>
   );
@@ -702,20 +703,20 @@ function ShareModal({ onClose, role, setRole, flash, project }) {
           <label className="block text-xs font-semibold text-gray-500 uppercase mb-1">Deelbare link</label>
           <div className="flex gap-2">
             <input readOnly value={shareLink} className={inputCls + " bg-gray-50"} />
-            <button onClick={() => flash("Link gekopieerd")} className="px-3 rounded-lg text-white text-sm font-semibold" style={{ background: BLUE }}>Kopieer</button>
+            <button onClick={() => flash("Link gekopieerd")} className="px-3 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>Kopieer</button>
           </div>
         </div>
         <div>
           <label className="block text-xs font-semibold text-gray-500 uppercase mb-2">Rollen & rechten</label>
           <div className="space-y-2">
             {ROLES.map(r => (
-              <div key={r} className={`rounded-xl border p-3 cursor-pointer transition ${role===r ? "border-blue-400 bg-blue-50/50" : "border-gray-200"}`} onClick={() => setRole(r)}>
+              <div key={r} className={`rounded-xl border p-3 cursor-pointer transition ${role===r ? "border-violet-400 bg-violet-50/50" : "border-gray-200"}`} onClick={() => setRole(r)}>
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold text-sm flex items-center gap-2">
-                    {r === "Client" ? <User size={15} style={{color:ORANGE}}/> : r === "Viewer" ? <Eye size={15} className="text-gray-400"/> : <Users size={15} style={{color:BLUE}}/>}
+                    {r === "Client" ? <User size={15} style={{color:ORANGE}}/> : r === "Viewer" ? <Eye size={15} className="text-gray-400"/> : <Users size={15} style={{color:ACCENT}}/>}
                     {r}
                   </span>
-                  {role === r && <Check size={16} style={{ color: BLUE }} />}
+                  {role === r && <Check size={16} style={{ color: ACCENT }} />}
                 </div>
                 <p className="text-xs text-gray-500">{rights[r].join(" · ")}</p>
               </div>
@@ -759,7 +760,7 @@ function ImportModal({ target, onClose, onImport }) {
         onDragOver={e => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={e => { e.preventDefault(); setDragging(false); readFile(e.dataTransfer.files[0]); }}
-        className={`block border-2 border-dashed rounded-xl p-8 text-center mb-4 cursor-pointer transition ${dragging ? "border-blue-400 bg-blue-50" : "border-gray-300 hover:border-blue-300"}`}>
+        className={`block border-2 border-dashed rounded-xl p-8 text-center mb-4 cursor-pointer transition ${dragging ? "border-violet-400 bg-violet-50" : "border-gray-300 hover:border-violet-300"}`}>
         <Upload size={28} className="mx-auto text-gray-400 mb-2" />
         <p className="text-sm text-gray-500">Sleep een shotlist hierheen of klik om te kiezen</p>
         <p className="text-xs text-gray-400 mt-1">XLSX</p>
@@ -767,14 +768,14 @@ function ImportModal({ target, onClose, onImport }) {
       </label>
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
       {result && (
-        <div className="bg-blue-50/50 rounded-xl p-3 mb-4 text-sm">
+        <div className="bg-violet-50/50 rounded-xl p-3 mb-4 text-sm">
           <p className="font-semibold">{result.name}</p>
           <p className="text-gray-500">{result.shots.length} shots gevonden. Suggestieshots worden niet meegenomen.</p>
         </div>
       )}
       <div className="flex gap-2">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm">Annuleren</button>
-        <button disabled={!result} onClick={() => onImport(result)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm disabled:opacity-40" style={{ background: BLUE }}>Importeren</button>
+        <button disabled={!result} onClick={() => onImport(result)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm disabled:opacity-40" style={{ background: ACCENT }}>Importeren</button>
       </div>
     </Modal>
   );
@@ -791,7 +792,7 @@ function ShootTab({ shots, idx, setIdx, cycleStatus, canEdit, onEdit }) {
         <span className="text-xs font-semibold text-gray-400 uppercase">Shoot Mode</span>
         <span className="text-xs text-gray-400">{idx + 1} / {shots.length}</span>
       </div>
-      <div className="bg-white rounded-2xl border-2 p-5 mb-3" style={{ borderColor: BLUE }}>
+      <div className="bg-white rounded-2xl border-2 p-5 mb-3" style={{ borderColor: ACCENT }}>
         <div className="flex items-center justify-between mb-3">
           <span className="text-3xl font-bold">#{current.num}</span>
           <StatusDot status={current.status} onClick={() => cycleStatus(current.id)} canEdit={canEdit} />
@@ -866,7 +867,7 @@ function ShootEditModal({ shot, onClose, onSave }) {
       </div>
       <div className="flex gap-2 mt-5">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm">Annuleren</button>
-        <button onClick={() => onSave(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: BLUE }}>Opslaan</button>
+        <button onClick={() => onSave(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: ACCENT }}>Opslaan</button>
       </div>
     </Modal>
   );
@@ -909,7 +910,7 @@ function PdfTab({ project, shots }) {
       <div className="flex items-center justify-between mb-3">
         <h1 className="text-lg md:text-xl font-bold">PDF Preview</h1>
         <div className="flex gap-2">
-          <button onClick={downloadPdf} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: BLUE }}>
+          <button onClick={downloadPdf} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>
             <Printer size={16} /> Download PDF
           </button>
         </div>
@@ -918,7 +919,7 @@ function PdfTab({ project, shots }) {
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 md:p-8 overflow-x-auto">
         <div className="flex items-center justify-between mb-5 pb-4 border-b-2" style={{ borderColor: DARK }}>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: BLUE }}><Aperture size={18} className="text-white" /></div>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: ACCENT }}><Aperture size={18} className="text-white" /></div>
             <span className="font-bold text-lg">Shotz</span>
           </div>
           <div className="text-right text-xs text-gray-500">
@@ -929,7 +930,7 @@ function PdfTab({ project, shots }) {
         </div>
         <table className="w-full text-xs min-w-[600px]">
           <thead>
-            <tr className="border-b border-gray-300 text-left uppercase text-gray-500">
+            <tr className="border-b border-gray-300 text-left uppercase tracking-widest text-gray-700">
               <th className="py-2 pr-2">✓</th>
               {cols.map(c => <th key={c.key} className={`py-2 pr-2 ${c.wide ? "min-w-[160px]" : ""}`}>{c.label}</th>)}
             </tr>
@@ -963,7 +964,7 @@ function NewProjectModal({ onClose, onAdd }) {
       </div>
       <div className="flex gap-2 mt-5">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm">Annuleren</button>
-        <button onClick={() => f.name.trim() && onAdd(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: BLUE }}>Project aanmaken</button>
+        <button onClick={() => f.name.trim() && onAdd(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: ACCENT }}>Project aanmaken</button>
       </div>
     </Modal>
   );
@@ -992,7 +993,7 @@ function EditProjectModal({ project, onClose, onSave, onOpenShotlist }) {
       </div>
       <div className="flex gap-2 mt-5">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm">Annuleren</button>
-        <button onClick={() => f.name.trim() && onSave(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: BLUE }}>Opslaan</button>
+        <button onClick={() => f.name.trim() && onSave(f)} className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: ACCENT }}>Opslaan</button>
       </div>
     </Modal>
   );
@@ -1018,8 +1019,8 @@ function DeleteProjectModal({ project, onClose, onConfirm }) {
 
 function Modal({ children, onClose, title, subtitle }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/50 p-0 md:p-4" onClick={onClose}>
-      <div className="bg-white w-full md:max-w-2xl md:rounded-2xl rounded-t-2xl max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[#1F1B2D]/60 p-0 md:p-4" onClick={onClose}>
+      <div className="bg-white w-full md:max-w-2xl md:rounded-2xl rounded-t-2xl max-h-[92vh] overflow-y-auto border-2 border-violet-500 shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between z-10">
           <div>
             <h2 className="font-bold text-lg">{title}</h2>
