@@ -730,8 +730,17 @@ function ShareModal({ onClose, role, setRole, flash, project }) {
 function ImportModal({ onClose, onImport }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
-  async function onFile(e) {
-    const file = e.target.files[0];
+  const [dragging, setDragging] = useState(false);
+
+  // Een bestand dat net naast het vak valt, mag de browser niet openen (dan verdwijnt de app)
+  useEffect(() => {
+    const stop = e => e.preventDefault();
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop); };
+  }, []);
+
+  async function readFile(file) {
     if (!file) return;
     setError(""); setResult(null);
     try {
@@ -744,11 +753,15 @@ function ImportModal({ onClose, onImport }) {
   }
   return (
     <Modal onClose={onClose} title="Importeer Excel" subtitle="Shotlist van de Shotlist-agent wordt een nieuw project">
-      <label className="block border-2 border-dashed border-gray-300 rounded-xl p-8 text-center mb-4 cursor-pointer hover:border-blue-300">
+      <label
+        onDragOver={e => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={e => { e.preventDefault(); setDragging(false); readFile(e.dataTransfer.files[0]); }}
+        className={`block border-2 border-dashed rounded-xl p-8 text-center mb-4 cursor-pointer transition ${dragging ? "border-blue-400 bg-blue-50" : "border-gray-300 hover:border-blue-300"}`}>
         <Upload size={28} className="mx-auto text-gray-400 mb-2" />
-        <p className="text-sm text-gray-500">Klik om een shotlist te kiezen</p>
+        <p className="text-sm text-gray-500">Sleep een shotlist hierheen of klik om te kiezen</p>
         <p className="text-xs text-gray-400 mt-1">XLSX</p>
-        <input type="file" accept=".xlsx,.xlsm,.xls" onChange={onFile} className="hidden" />
+        <input type="file" accept=".xlsx,.xlsm,.xls" onChange={e => { readFile(e.target.files[0]); e.target.value = ""; }} className="hidden" />
       </label>
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
       {result && (
