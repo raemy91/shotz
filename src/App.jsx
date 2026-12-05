@@ -192,18 +192,14 @@ export default function Shotz() {
     async function load() {
       try {
         const { data: rows, error } = await supabase
-          .from("projects").select("slug, data").in("slug", ["shotz-v2", "shotz-main", "shotz-shots"]);
+          .from("projects").select("data").eq("slug", "shotz-v2").maybeSingle();
         if (error) throw error;
-        const row = slug => rows.find(r => r.slug === slug)?.data;
-        const v2 = row("shotz-v2");
+        const v2 = rows?.data;
+        // Nog niets online: dan wordt wat op dit apparaat staat de online versie.
+        // (De oude rijen shotz-main/shotz-shots uit juni 2026 waren testdata en blijven ongebruikt staan.)
         if (v2 && v2.projects && v2.shotsByProject) {
           setProjects(v2.projects);
           setShotsByProject(v2.shotsByProject);
-        } else if (row("shotz-main")) {
-          // Oude opslag (juni 2026): een lijst projecten en een losse lijst shots, die bij het eerste project hoorden
-          const oldProjects = row("shotz-main");
-          setProjects(oldProjects);
-          setShotsByProject({ [oldProjects[0]?.id]: row("shotz-shots") || [] });
         }
       } catch (e) {
         console.error("Laden mislukt:", e);
