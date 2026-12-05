@@ -5,7 +5,7 @@ import {
   Film, Plus, Search, Download, Upload, Play, Share2, X, Check,
   ChevronLeft, ChevronRight, Edit3, Camera, Plane, Box,
   Mic, User, MapPin, Clock, MessageSquare, FileText, LayoutGrid,
-  List, Send, Eye, Users, Aperture, Trash2, Pencil, Printer, SlidersHorizontal, ArrowLeft
+  List, Send, Eye, Users, Trash2, Pencil, Printer, SlidersHorizontal, ArrowLeft
 } from "lucide-react";
 
 // ====== SUPABASE INSTELLINGEN ======
@@ -355,9 +355,7 @@ export default function Shotz() {
                 <ArrowLeft size={20} />
               </button>
             )}
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: ACCENT }}>
-              <Aperture size={18} className="text-white" />
-            </div>
+            <img src="/icon.svg" alt="" className="w-8 h-8" />
             <span className="font-bold text-base">Shotz</span>
           </div>
           <nav className="hidden md:flex items-center gap-1">
@@ -992,7 +990,7 @@ function PdfTab({ project, shots }) {
       <div className="pdf-light rounded-[22px] border shadow-sm p-5 md:p-8 overflow-x-auto">
         <div className="flex items-center justify-between mb-5 pb-4 border-b-2" style={{ borderColor: DARK }}>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: ACCENT }}><Aperture size={18} className="text-white" /></div>
+            <img src="/icon.svg" alt="" className="w-8 h-8" />
             <span className="font-bold text-lg">Shotz</span>
           </div>
           <div className="text-right text-xs text-gray-500">
