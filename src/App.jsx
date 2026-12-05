@@ -5,7 +5,7 @@ import {
   Film, Plus, Search, Download, Upload, Play, Share2, X, Check,
   ChevronLeft, ChevronRight, Edit3, Camera, Plane, Box,
   Mic, User, MapPin, Clock, MessageSquare, FileText, LayoutGrid,
-  List, Send, Eye, Users, Aperture, Trash2, Pencil, Printer
+  List, Send, Eye, Users, Aperture, Trash2, Pencil, Printer, SlidersHorizontal
 } from "lucide-react";
 
 // ====== SUPABASE INSTELLINGEN ======
@@ -105,8 +105,10 @@ const COLUMNS = [
   { key: "notes", label: "Opmerkingen", wide: true },
 ];
 const cellValue = (c, s) => String((c.get ? c.get(s) : s[c.key]) ?? "");
-function visibleColumns(shots) {
-  return COLUMNS.filter(c => c.always || shots.some(s => cellValue(c, s).trim()));
+// Standaard: alleen kolommen met inhoud. Wat je zelf aan of uit zet (per project bewaard) gaat voor.
+function visibleColumns(shots, chosen = {}) {
+  return COLUMNS.filter(c => c.key === "num" ||
+    (c.key in chosen ? chosen[c.key] : (c.always || shots.some(s => cellValue(c, s).trim()))));
 }
 const esc = v => v.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
@@ -176,6 +178,7 @@ export default function Shotz() {
   const [detailShot, setDetailShot] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [showColumns, setShowColumns] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [toast, setToast] = useState("");
   const [shootIdx, setShootIdx] = useState(0);
@@ -369,7 +372,7 @@ export default function Shotz() {
             search={search} setSearch={setSearch} sortBy={sortBy} setSortBy={setSortBy}
             filterStatus={filterStatus} setFilterStatus={setFilterStatus}
             onOpenDetail={s => setDetailShot(s)} onAdd={() => setShowAdd(true)} onImport={() => setShowImport(shots.length ? "new" : activeProject)}
-            onExportPdf={() => setTab("pdf")} onExportExcel={() => flash("Excel export generated")}
+            onExportPdf={() => setTab("pdf")} onExportExcel={() => flash("Excel export generated")} onColumns={() => setShowColumns(true)}
             cycleStatus={cycleStatus} canEdit={canEdit} doneCount={doneCount} total={shots.length}
             canEditAll={canEditAll} onRename={() => activeProject && setEditingProject(activeProject)} />
         )}
@@ -396,6 +399,10 @@ export default function Shotz() {
           onComment={(t) => { addComment(detailShot.id, t); }} />
       )}
       {showAdd && <AddShotModal onClose={() => setShowAdd(false)} onAdd={(d) => { addShot(d); setShowAdd(false); }} nextNum={nextShotNumber(shots)} />}
+      {showColumns && activeProject && (
+        <ColumnsModal shots={shots} chosen={activeProject.columns || {}} onClose={() => setShowColumns(false)}
+          onToggle={(key, on) => saveProject(activeProject.id, { columns: { ...(activeProject.columns || {}), [key]: on } })} />
+      )}
       {showShare && <ShareModal onClose={() => setShowShare(false)} role={role} setRole={setRole} flash={flash} project={activeProject} />}
       {showImport && <ImportModal target={showImport !== "new" ? showImport : null} onClose={() => setShowImport(false)} onImport={importProject} />}
       {editingShoot && (
@@ -480,8 +487,8 @@ function projectStatusColor(status) {
 function ShotlistTab(props) {
   const { project, shots, view, setView, search, setSearch, sortBy, setSortBy,
     filterStatus, setFilterStatus, onOpenDetail, onAdd, onImport, onExportPdf,
-    onExportExcel, cycleStatus, canEdit, doneCount, total, canEditAll, onRename } = props;
-  const cols = visibleColumns(shots);
+    onExportExcel, onColumns, cycleStatus, canEdit, doneCount, total, canEditAll, onRename } = props;
+  const cols = visibleColumns(shots, project.columns);
   return (
     <div className="max-w-7xl mx-auto px-3 md:px-5 pt-4">
       <div className="flex items-center justify-between mb-3">
@@ -522,6 +529,9 @@ function ShotlistTab(props) {
         )}
         <button onClick={onImport} className="flex items-center gap-1 px-2.5 py-2 rounded-lg border border-gray-200 text-sm text-gray-600">
           <Upload size={16} /> <span className="hidden md:inline">Import</span>
+        </button>
+        <button onClick={onColumns} className="flex items-center gap-1 px-2.5 py-2 rounded-lg border border-gray-200 text-sm text-gray-600" title="Kolommen aanpassen">
+          <SlidersHorizontal size={16} /> <span className="hidden md:inline">Kolommen</span>
         </button>
         <button onClick={onExportPdf} className="flex items-center gap-1 px-2.5 py-2 rounded-lg border border-gray-200 text-sm text-gray-600">
           <FileText size={16} /> <span className="hidden md:inline">PDF</span>
@@ -873,11 +883,35 @@ function ShootEditModal({ shot, onClose, onSave }) {
   );
 }
 
+function ColumnsModal({ shots, chosen, onClose, onToggle }) {
+  const on = new Set(visibleColumns(shots, chosen).map(c => c.key));
+  return (
+    <Modal onClose={onClose} title="Kolommen aanpassen" subtitle="Kies welke kolommen je ziet in de shotlist en de PDF">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+        {COLUMNS.filter(c => c.key !== "num").map(c => {
+          const checked = on.has(c.key);
+          return (
+            <button key={c.key} role="switch" aria-checked={checked} onClick={() => onToggle(c.key, !checked)}
+              className="flex items-center gap-3 text-sm text-gray-800 text-left">
+              <span className="relative w-10 h-6 rounded-full transition shrink-0" style={{ background: checked ? ACCENT : "#E5E7EB" }}>
+                <span className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-all ${checked ? "left-5" : "left-1"}`} />
+              </span>
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-gray-400 mt-5">Shot en Gedraaid staan altijd aan. Wordt per project bewaard.</p>
+      <button onClick={onClose} className="w-full mt-4 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: ACCENT }}>Klaar</button>
+    </Modal>
+  );
+}
+
 function PdfTab({ project, shots }) {
   const sorted = [...shots].sort((a,b)=>a.num-b.num);
   const projName = project.name;
   const projClient = project.client;
-  const cols = visibleColumns(sorted);
+  const cols = visibleColumns(sorted, project.columns);
 
   function downloadPdf() {
     const rows = sorted.map(s => `<tr><td>${s.status === "Klaar" ? "✓" : ""}</td>${cols.map(c => `<td>${esc(cellValue(c, s))}</td>`).join("")}</tr>`).join("");
