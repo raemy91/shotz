@@ -1,0 +1,14 @@
+# Houdt Supabase wakker: gratis projecten pauzeren na 7 dagen zonder verkeer.
+# De sleutel is de publieke anon key die ook in de app staat.
+name: Supabase wakker houden
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS "https://suxhjxcrgnootnlhdjcx.supabase.co/rest/v1/projects?select=slug&limit=1" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1eGhqeGNyZ25vb3RubGhkamN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMzYwMTAsImV4cCI6MjA5NzYxMjAxMH0.tZyJo_wpffB8jtyF1fYA21ZU0Sa1_mXhsRAG9NgNYwM" -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1eGhqeGNyZ25vb3RubGhkamN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMzYwMTAsImV4cCI6MjA5NzYxMjAxMH0.tZyJo_wpffB8jtyF1fYA21ZU0Sa1_mXhsRAG9NgNYwM"
