@@ -5,7 +5,7 @@ import {
   Film, Plus, Search, Download, Upload, Play, Share2, X, Check,
   ChevronLeft, ChevronRight, Edit3, Camera, Plane, Box,
   Mic, User, MapPin, Clock, MessageSquare, FileText, LayoutGrid,
-  List, Send, Eye, Users, Aperture, Trash2, Pencil, Printer, SlidersHorizontal
+  List, Send, Eye, Users, Aperture, Trash2, Pencil, Printer, SlidersHorizontal, ArrowLeft
 } from "lucide-react";
 
 // ====== SUPABASE INSTELLINGEN ======
@@ -110,12 +110,13 @@ function visibleColumns(shots, chosen = {}) {
   return COLUMNS.filter(c => c.key === "num" ||
     (c.key in chosen ? chosen[c.key] : (c.always || shots.some(s => cellValue(c, s).trim()))));
 }
+const TABS = [["projects","Projects",LayoutGrid],["shotlist","Shotlist",List],["shoot","Shoot",Play],["pdf","PDF",FileText]];
 const esc = v => v.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 function Toast({ msg }) {
   if (!msg) return null;
   return (
-    <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium"
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 py-3 rounded-xl shadow-lg text-white text-sm font-medium"
       style={{ background: DARK }}>{msg}</div>
   );
 }
@@ -320,21 +321,48 @@ export default function Shotz() {
 
   const doneCount = shots.filter(s => s.status === "Klaar").length;
 
-  function openProject(p) { setActiveId(p.id); setShootIdx(0); setTab("shotlist"); }
+  // Navigatie via de geschiedenis van de browser, zodat de terugknop, de browserknop en terugvegen allemaal werken
+  function goTo(nextTab, nextId = activeId) {
+    if (nextTab === tab && nextId === activeId) return;
+    history.pushState({ tab: nextTab, activeId: nextId, depth: (history.state?.depth || 0) + 1 }, "");
+    setTab(nextTab);
+    setActiveId(nextId);
+  }
+  function goBack() {
+    if (history.state?.depth) history.back();
+    else goTo("projects");
+  }
+  useEffect(() => {
+    history.replaceState({ tab: "projects", activeId, depth: 0 }, "");
+    const onPop = e => {
+      setTab(e.state?.tab || "projects");
+      if (e.state && "activeId" in e.state) setActiveId(e.state.activeId);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function openProject(p) { setShootIdx(0); goTo("shotlist", p.id); }
 
   return (
     <div className="min-h-screen w-full bg-[#F6F5FB] text-gray-900" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       <header className="sticky top-0 z-40 bg-white border-b border-gray-200">
         <div className="flex items-center justify-between px-3 md:px-5 h-14">
           <div className="flex items-center gap-2">
+            {tab !== "projects" && (
+              <button onClick={goBack} title="Terug" aria-label="Terug"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-700 hover:bg-gray-100 transition">
+                <ArrowLeft size={20} />
+              </button>
+            )}
             <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: ACCENT }}>
               <Aperture size={18} className="text-white" />
             </div>
-            <span className="font-bold text-base hidden sm:block">Shotz</span>
+            <span className="font-bold text-base">Shotz</span>
           </div>
           <nav className="hidden md:flex items-center gap-1">
-            {[["projects","Projects",LayoutGrid],["shotlist","Shotlist",List],["shoot","Shoot",Play],["pdf","PDF",FileText]].map(([key,label,Icon]) => (
-              <button key={key} onClick={() => setTab(key)}
+            {TABS.map(([key,label,Icon]) => (
+              <button key={key} onClick={() => goTo(key)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition"
                 style={tab === key ? { background: ACCENT, color: "#fff" } : { color: "#475569" }}>
                 <Icon size={16} /> {label}
@@ -351,9 +379,18 @@ export default function Shotz() {
             </button>
           </div>
         </div>
+        <nav className="md:hidden flex gap-1 px-2 pb-2">
+          {TABS.map(([key,label,Icon]) => (
+            <button key={key} onClick={() => goTo(key)}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition"
+              style={tab === key ? { background: ACCENT, color: "#fff" } : { color: "#475569" }}>
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <main className="pb-20 md:pb-6">
+      <main className="pb-6">
         {tab === "projects" && (
           <ProjectsTab projects={projects} shotsByProject={shotsByProject} onOpen={openProject} canEdit={canEditAll}
             onImport={() => setShowImport("new")}
@@ -364,7 +401,7 @@ export default function Shotz() {
         {tab !== "projects" && !activeProject && (
           <div className="text-center text-gray-400 text-sm py-16">
             Kies eerst een project.
-            <button onClick={() => setTab("projects")} className="block mx-auto mt-3 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>Naar projecten</button>
+            <button onClick={() => goTo("projects")} className="block mx-auto mt-3 px-3 py-2 rounded-lg text-white text-sm font-semibold" style={{ background: ACCENT }}>Naar projecten</button>
           </div>
         )}
         {tab === "shotlist" && activeProject && (
@@ -372,7 +409,7 @@ export default function Shotz() {
             search={search} setSearch={setSearch} sortBy={sortBy} setSortBy={setSortBy}
             filterStatus={filterStatus} setFilterStatus={setFilterStatus}
             onOpenDetail={s => setDetailShot(s)} onAdd={() => setShowAdd(true)} onImport={() => setShowImport(shots.length ? "new" : activeProject)}
-            onExportPdf={() => setTab("pdf")} onExportExcel={() => flash("Excel export generated")} onColumns={() => setShowColumns(true)}
+            onExportPdf={() => goTo("pdf")} onExportExcel={() => flash("Excel export generated")} onColumns={() => setShowColumns(true)}
             cycleStatus={cycleStatus} canEdit={canEdit} doneCount={doneCount} total={shots.length}
             canEditAll={canEditAll} onRename={() => activeProject && setEditingProject(activeProject)} />
         )}
@@ -383,14 +420,6 @@ export default function Shotz() {
         {tab === "pdf" && activeProject && <PdfTab project={activeProject} shots={shots} />}
       </main>
 
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 flex">
-        {[["projects","Projects",LayoutGrid],["shotlist","Shotlist",List],["shoot","Shoot",Play],["pdf","PDF",FileText]].map(([key,label,Icon]) => (
-          <button key={key} onClick={() => setTab(key)} className="flex-1 flex flex-col items-center justify-center py-2 gap-0.5"
-            style={{ color: tab === key ? ACCENT : "#94a3b8" }}>
-            <Icon size={20} /><span className="text-[10px] font-medium">{label}</span>
-          </button>
-        ))}
-      </nav>
 
       {detailShot && (
         <ShotDetailModal shot={detailShot} onClose={() => setDetailShot(null)}
