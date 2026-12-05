@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { importShotlistFile } from "./importShotlist.js";
+import { mergeState } from "./merge.js";
 import {
   Film, Plus, Search, Download, Upload, Play, Share2, X, Check,
   ChevronLeft, ChevronRight, Edit3, Camera, Plane, Box,
@@ -34,14 +35,6 @@ const ROLES = ["Owner","Crew","Client","Viewer"];
 
 function nextShotNumber(shots) {
   return shots.length ? Math.max(...shots.map(s => s.num)) + 1 : 1;
-}
-
-function slugify(name) {
-  return (name || "project")
-    .toLowerCase()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "project";
 }
 
 function shotIcon(type) {
@@ -112,6 +105,20 @@ function visibleColumns(shots, chosen = {}) {
 }
 const TABS = [["projects","Projects",LayoutGrid],["shotlist","Shotlist",List],["shoot","Shoot",Play],["pdf","PDF",FileText]];
 const esc = v => v.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+// Excel in dezelfde opbouw als de Shotlist-agent (titel, kopregel, Gedraaid ✓), zodat hij ook weer te importeren is
+async function exportExcel(project, shots) {
+  const XLSX = await import("xlsx");
+  const sorted = [...shots].sort((a, b) => a.num - b.num);
+  const cols = visibleColumns(sorted, project.columns);
+  const rows = [[`Shotlist ${project.name}`], [], [...cols.map(c => c.label), "Gedraaid"],
+    ...sorted.map(s => [...cols.map(c => c.key === "num" ? s.num : cellValue(c, s)), s.status === "Klaar" ? "✓" : ""])];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = [...cols.map(c => ({ wch: c.wide ? 45 : 14 })), { wch: 9 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Shotlist");
+  XLSX.writeFile(wb, `Shotlist ${project.name.replace(/[\\/:*?"<>|]/g, "")}.xlsx`);
+}
 
 function Toast({ msg }) {
   if (!msg) return null;
@@ -188,46 +195,91 @@ export default function Shotz() {
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
 
-  // ====== SUPABASE: laden & opslaan ======
-  // Eerst de online versie laden; pas daarna opslaan, anders overschrijft de demodata de database.
-  const [loaded, setLoaded] = useState(false);
+  // ====== SUPABASE: laden, opslaan en bijwerken ======
+  // Online opslaan pas na een geslaagde eerste keer laden, anders kan demodata of een oude kopie de database overschrijven.
+  // Elke 10 seconden (en als je terugkomt in de app) haalt hij de online versie op, zodat telefoon en laptop gelijk lopen.
+  // Wijzigingen op dit apparaat die nog niet online staan (bijv. geen internet op de set) worden nooit overschreven.
+  // ponytail: hele dataset per keer en polling; bij veel gelijktijdige gebruikers overstappen op Supabase realtime + per-shot opslag.
+  const synced = useRef(false);   // eerste keer laden gelukt
+  const dirty = useRef(false);    // lokale wijziging nog niet online
+  const edits = useRef(0);        // telt lokale wijzigingen
+  const lastJson = useRef("");    // laatst bekende online versie
   const saveTimer = useRef(null);
+  const warned = useRef(false);   // melding "geen verbinding" maar één keer tonen
+  const latest = useRef({ projects, shotsByProject });
+  latest.current = { projects, shotsByProject };
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const { data: rows, error } = await supabase
-          .from("projects").select("data").eq("slug", "shotz-v2").maybeSingle();
-        if (error) throw error;
-        const v2 = rows?.data;
-        // Nog niets online: dan wordt wat op dit apparaat staat de online versie.
-        // (De oude rijen shotz-main/shotz-shots uit juni 2026 waren testdata en blijven ongebruikt staan.)
-        if (v2 && v2.projects && v2.shotsByProject) {
+  async function saveNow() {
+    const editsAtStart = edits.current;
+    let data = latest.current;
+    // Heeft een ander apparaat intussen iets gewijzigd? Dan eerst samenvoegen, zodat niemands vinkjes verdwijnen.
+    const { data: row, error: readError } = await supabase
+      .from("projects").select("data").eq("slug", "shotz-v2").maybeSingle();
+    const remote = row?.data;
+    if (!readError && remote?.projects && lastJson.current) {
+      const remoteState = { projects: remote.projects, shotsByProject: remote.shotsByProject };
+      if (JSON.stringify(remoteState) !== lastJson.current) {
+        data = mergeState(JSON.parse(lastJson.current), latest.current, remoteState);
+        setProjects(data.projects);
+        setShotsByProject(data.shotsByProject);
+      }
+    }
+    const json = JSON.stringify(data);
+    const { error } = await supabase.from("projects").upsert(
+      { slug: "shotz-v2", name: "Shotz", data }, { onConflict: "slug" });
+    if (error) {
+      console.error("Opslaan mislukt:", error);
+      if (!warned.current) flash("Geen verbinding: bewaard op dit apparaat, gaat online zodra het kan");
+      warned.current = true;
+      return;
+    }
+    if (warned.current) flash("Weer online, alles is opgeslagen");
+    warned.current = false;
+    lastJson.current = json;
+    if (edits.current === editsAtStart) dirty.current = false;   // niets meer gewijzigd tijdens het opslaan
+  }
+
+  async function pull() {
+    if (dirty.current) return saveNow();
+    try {
+      const { data: row, error } = await supabase
+        .from("projects").select("data").eq("slug", "shotz-v2").maybeSingle();
+      if (error) throw error;
+      if (dirty.current) return;
+      const v2 = row?.data;
+      if (v2 && v2.projects && v2.shotsByProject) {
+        const json = JSON.stringify({ projects: v2.projects, shotsByProject: v2.shotsByProject });
+        if (json !== lastJson.current) {
+          lastJson.current = json;
           setProjects(v2.projects);
           setShotsByProject(v2.shotsByProject);
         }
-      } catch (e) {
-        console.error("Laden mislukt:", e);
-        flash("Geen verbinding: je werkt met de kopie op dit apparaat");
-      } finally {
-        setLoaded(true);
       }
+      // Nog niets online: dan wordt wat op dit apparaat staat de online versie (volgende wijziging slaat op).
+      if (!synced.current) { synced.current = true; if (!v2) { dirty.current = true; saveNow(); } }
+    } catch (e) {
+      console.error("Laden mislukt:", e);
+      if (!synced.current) flash("Geen verbinding: je werkt met de kopie op dit apparaat");
     }
-    load();
+  }
+
+  useEffect(() => {
+    pull();
+    const tick = () => { if (document.visibilityState === "visible") pull(); };
+    const timer = setInterval(tick, 10000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); window.removeEventListener("focus", tick); };
   }, []);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects, shotsByProject, activeId })); } catch {}
-    if (!loaded) return;
+    if (!synced.current || JSON.stringify({ projects, shotsByProject }) === lastJson.current) return;
+    dirty.current = true;
+    edits.current++;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const { error } = await supabase.from("projects").upsert(
-        { slug: "shotz-v2", name: "Shotz", data: { projects, shotsByProject } },
-        { onConflict: "slug" }
-      );
-      if (error) { console.error("Opslaan mislukt:", error); flash("Online opslaan mislukt, wel bewaard op dit apparaat"); }
-    }, 600);
-  }, [projects, shotsByProject, activeId, loaded]);
+    saveTimer.current = setTimeout(saveNow, 600);
+  }, [projects, shotsByProject, activeId]);
   // =======================================
 
   const canEdit = role === "Owner" || role === "Crew";
@@ -306,7 +358,7 @@ export default function Shotz() {
     let list = [...shots];
     if (search.trim()) {
       const q = search.toLowerCase();
-      list = list.filter(s => [s.num, s.location, s.desc, s.subject, s.type, s.size, s.props, s.dialog].join(" ").toLowerCase().includes(q));
+      list = list.filter(s => [s.num, s.scene, s.location, s.desc, s.subject, s.type, s.size, s.medium, s.props, s.dialog, s.notes].join(" ").toLowerCase().includes(q));
     }
     if (filterStatus !== "Alle") list = list.filter(s => s.status === filterStatus);
     list.sort((a, b) => {
@@ -372,7 +424,7 @@ export default function Shotz() {
               className="text-xs md:text-sm border border-gray-200 rounded-lg px-2 py-1.5 font-medium focus:outline-none">
               {ROLES.map(r => <option key={r}>{r}</option>)}
             </select>
-            <button onClick={() => setShowShare(true)} className="w-9 h-9 rounded-full flex items-center justify-center text-white" style={{ background: ACCENT }}>
+            <button onClick={() => setShowShare(true)} title="Delen" aria-label="Delen" className="w-9 h-9 rounded-full flex items-center justify-center text-white" style={{ background: ACCENT }}>
               <Share2 size={16} />
             </button>
           </div>
@@ -396,8 +448,8 @@ export default function Shotz() {
             onRename={(p) => setEditingProject(p)}
             onDelete={(p) => setDeletingProject(p)} />
         )}
-        {(tab === "shotlist" || tab === "shoot") && projects.length > 0 && (
-          <div className={`${tab === "shoot" ? "max-w-md" : "max-w-7xl md:px-6"} mx-auto px-4 pt-6`}>
+        {tab !== "projects" && projects.length > 0 && (
+          <div className={`${{ shoot: "max-w-md", pdf: "max-w-5xl md:px-6" }[tab] || "max-w-7xl md:px-6"} mx-auto px-4 pt-6`}>
             <select aria-label="Project kiezen" value={activeId || ""}
               onChange={e => { setShootIdx(0); goTo(tab, e.target.value); }}
               className="w-full md:w-auto md:min-w-[280px] bg-gray-50 border border-gray-200 rounded-full px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:border-violet-400">
@@ -417,7 +469,7 @@ export default function Shotz() {
             search={search} setSearch={setSearch} sortBy={sortBy} setSortBy={setSortBy}
             filterStatus={filterStatus} setFilterStatus={setFilterStatus}
             onOpenDetail={s => setDetailShot(s)} onAdd={() => setShowAdd(true)} onImport={() => setShowImport(shots.length ? "new" : activeProject)}
-            onExportPdf={() => goTo("pdf")} onExportExcel={() => flash("Excel export generated")} onColumns={() => setShowColumns(true)}
+            onExportPdf={() => goTo("pdf")} onExportExcel={() => exportExcel(activeProject, shots).then(() => flash("Excel gedownload"), () => flash("Excel maken mislukt"))} onColumns={() => setShowColumns(true)}
             cycleStatus={cycleStatus} canEdit={canEdit} doneCount={doneCount} total={shots.length}
             canEditAll={canEditAll} onRename={() => activeProject && setEditingProject(activeProject)} />
         )}
@@ -443,7 +495,7 @@ export default function Shotz() {
       {showShare && <ShareModal onClose={() => setShowShare(false)} role={role} setRole={setRole} flash={flash} project={activeProject} />}
       {showImport && <ImportModal target={showImport !== "new" ? showImport : null} onClose={() => setShowImport(false)} onImport={importProject} />}
       {editingShoot && (
-        <ShootEditModal shot={[...shots].sort((a,b)=>a.num-b.num)[shootIdx]} onClose={() => setEditingShoot(false)}
+        <ShootEditModal shot={[...shots].sort((a,b)=>a.num-b.num)[Math.min(shootIdx, shots.length - 1)]} onClose={() => setEditingShoot(false)}
           onSave={(u) => { updateShot(u); setEditingShoot(false); flash("Shot bijgewerkt"); }} />
       )}
       {showNewProject && <NewProjectModal onClose={() => setShowNewProject(false)} onAdd={(d) => { addProject(d); setShowNewProject(false); }} />}
@@ -464,10 +516,10 @@ function ProjectsTab({ projects, shotsByProject, onOpen, canEdit, onNew, onImpor
         <h1 className="text-2xl md:text-[2rem]">Projecten</h1>
         {canEdit && (
           <div className="flex gap-2">
-            <button onClick={onImport} className="flex items-center gap-1.5 px-3 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
+            <button onClick={onImport} title="Importeer Excel" aria-label="Importeer Excel" className="flex items-center gap-1.5 px-3 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
               <Upload size={18} /> <span className="hidden sm:inline">Importeer Excel</span>
             </button>
-            <button onClick={onNew} className="flex items-center gap-1.5 px-3 py-2 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>
+            <button onClick={onNew} title="Nieuw project" aria-label="Nieuw project" className="flex items-center gap-1.5 px-3 py-2 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>
               <Plus size={18} /> <span className="hidden sm:inline">Nieuw project</span>
             </button>
           </div>
@@ -528,52 +580,54 @@ function ShotlistTab(props) {
   const cols = visibleColumns(shots, project.columns);
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-6 pt-8">
-      <div className="flex items-center justify-between mb-3">
-        <div>
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl md:text-[2rem]">{project.name}</h1>
+            <h1 className="text-xl md:text-[2rem] break-words">{project.name}</h1>
             {canEditAll && project && (
-              <button onClick={onRename} title="Projectnaam wijzigen"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition">
+              <button onClick={onRename} title="Projectnaam wijzigen" aria-label="Projectnaam wijzigen"
+                className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition">
                 <Pencil size={14} />
               </button>
             )}
           </div>
           <p className="text-xs text-gray-500">{total} shots · {doneCount} klaar</p>
         </div>
-        <button onClick={() => setView(view === "table" ? "storyboard" : "table")}
-          className="flex items-center gap-1 px-2.5 py-2 rounded-lg border border-gray-200 text-sm text-gray-600">
+        <button onClick={() => setView(view === "table" ? "storyboard" : "table")} title={view === "table" ? "Storyboard" : "Tabel"}
+          className="shrink-0 flex items-center gap-1 px-2.5 py-2 rounded-lg border border-gray-200 text-sm text-gray-600">
           {view === "table" ? <LayoutGrid size={16} /> : <List size={16} />}
-          <span className="hidden sm:inline">{view === "table" ? "Storyboard" : "Table"}</span>
+          <span className="hidden sm:inline">{view === "table" ? "Storyboard" : "Tabel"}</span>
         </button>
       </div>
 
       <div className="wu-card rounded-[22px] border p-2.5 mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 flex-1 min-w-[160px] bg-gray-50 rounded-full px-4 py-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-[160px] bg-gray-50 rounded-full px-4 py-2">
           <Search size={16} className="text-gray-400" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek shots..." className="bg-transparent text-sm flex-1 focus:outline-none" />
         </div>
-        <select value={sortBy} onChange={e => setSortBy(e.target.value)} className="text-sm border border-gray-200 rounded-full px-2 py-2 text-gray-600">
+        <select value={sortBy} onChange={e => setSortBy(e.target.value)} className="flex-1 sm:flex-none text-sm border border-gray-200 rounded-full px-2 py-2 text-gray-600">
           <option value="num">Shot #</option><option value="start">Starttijd</option><option value="location">Locatie</option><option value="status">Status</option>
         </select>
-        <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="text-sm border border-gray-200 rounded-full px-2 py-2 text-gray-600">
+        <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="flex-1 sm:flex-none text-sm border border-gray-200 rounded-full px-2 py-2 text-gray-600">
           <option>Alle</option>{STATUSES.map(s => <option key={s}>{s}</option>)}
         </select>
         {canEdit && (
-          <button onClick={onAdd} className="flex items-center gap-1 px-3 py-2 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>
-            <Plus size={16} /> <span className="hidden sm:inline">Add Shot</span>
+          <button onClick={onAdd} title="Shot toevoegen" aria-label="Shot toevoegen" className="flex items-center gap-1 px-3 py-2 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>
+            <Plus size={16} /> <span className="hidden sm:inline">Shot toevoegen</span>
           </button>
         )}
-        <button onClick={onImport} className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
-          <Upload size={16} /> <span className="hidden md:inline">Import</span>
-        </button>
-        <button onClick={onColumns} className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600" title="Kolommen aanpassen">
+        {canEditAll && (
+          <button onClick={onImport} title="Importeer Excel" aria-label="Importeer Excel" className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
+            <Upload size={16} /> <span className="hidden md:inline">Import</span>
+          </button>
+        )}
+        <button onClick={onColumns} className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600" title="Kolommen aanpassen" aria-label="Kolommen aanpassen">
           <SlidersHorizontal size={16} /> <span className="hidden md:inline">Kolommen</span>
         </button>
-        <button onClick={onExportPdf} className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
+        <button onClick={onExportPdf} title="PDF" aria-label="PDF" className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
           <FileText size={16} /> <span className="hidden md:inline">PDF</span>
         </button>
-        <button onClick={onExportExcel} className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
+        <button onClick={onExportExcel} title="Download Excel" aria-label="Download Excel" className="flex items-center gap-1 px-2.5 py-2 rounded-full border border-gray-200 text-sm text-gray-600">
           <Download size={16} /> <span className="hidden md:inline">Excel</span>
         </button>
       </div>
@@ -662,9 +716,9 @@ function ShotDetailModal({ shot, onClose, onSave, canEdit, canComment, role, onC
         <div className="grid grid-cols-2 gap-3">
           <Field label="Onderwerp"><input disabled={!canEdit} value={form.subject} onChange={e=>set("subject",e.target.value)} className={inputCls} /></Field>
           <Field label="Locatie"><input disabled={!canEdit} value={form.location} onChange={e=>set("location",e.target.value)} className={inputCls} /></Field>
-          <Field label="Shot size"><select disabled={!canEdit} value={form.size} onChange={e=>set("size",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_SIZES, form.size).map(o=><option key={o}>{o}</option>)}</select></Field>
-          <Field label="Shot type"><select disabled={!canEdit} value={form.type} onChange={e=>set("type",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_TYPES, form.type).map(o=><option key={o}>{o}</option>)}</select></Field>
-          <Field label="Camera movement"><select disabled={!canEdit} value={form.movement} onChange={e=>set("movement",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(MOVEMENTS, form.movement).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Type shot"><select disabled={!canEdit} value={form.size} onChange={e=>set("size",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_SIZES, form.size).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Soort shot"><select disabled={!canEdit} value={form.type} onChange={e=>set("type",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_TYPES, form.type).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Camerabeweging"><select disabled={!canEdit} value={form.movement} onChange={e=>set("movement",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(MOVEMENTS, form.movement).map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Lens"><select disabled={!canEdit} value={form.lens} onChange={e=>set("lens",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(LENSES, form.lens).map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Binnen/Buiten"><select disabled={!canEdit} value={form.inout} onChange={e=>set("inout",e.target.value)} className={inputCls}>{INOUT.map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Voorbereidingstijd (m)"><input disabled={!canEdit} type="number" value={form.prep} onChange={e=>set("prep",e.target.value)} className={inputCls} /></Field>
@@ -676,9 +730,9 @@ function ShotDetailModal({ shot, onClose, onSave, canEdit, canComment, role, onC
         <Field label="Notities"><textarea disabled={!canEdit} value={form.notes || ""} onChange={e=>set("notes",e.target.value)} rows={2} className={inputCls} /></Field>
         <Field label="Dialoog / voice-over"><textarea disabled={!canEdit} value={form.dialog} onChange={e=>set("dialog",e.target.value)} rows={2} className={inputCls} /></Field>
         <div className="border-t border-gray-100 pt-3">
-          <p className="text-xs font-semibold text-gray-500 uppercase mb-2 flex items-center gap-1"><MessageSquare size={14}/> Opmerkingen</p>
+          <p className="text-xs font-semibold text-gray-500 uppercase mb-2 flex items-center gap-1"><MessageSquare size={14}/> Reacties</p>
           <div className="space-y-2 mb-3">
-            {form.comments.length === 0 && <p className="text-xs text-gray-400">Nog geen opmerkingen.</p>}
+            {form.comments.length === 0 && <p className="text-xs text-gray-400">Nog geen reacties.</p>}
             {form.comments.map((c, i) => (
               <div key={i} className="bg-gray-50 rounded-lg p-2.5">
                 <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md text-white mr-2" style={{ background: c.role === "Client" ? GRAY : ACCENT }}>{c.role}</span>
@@ -688,7 +742,7 @@ function ShotDetailModal({ shot, onClose, onSave, canEdit, canComment, role, onC
           </div>
           {canComment && (
             <div className="flex gap-2">
-              <input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Plaats een opmerking..." className={inputCls}
+              <input value={comment} onChange={e=>setComment(e.target.value)} placeholder="Plaats een reactie..." className={inputCls}
                 onKeyDown={e=>{ if(e.key==="Enter"&&comment.trim()){ onComment(comment); setForm(f=>({...f,comments:[...f.comments,{role,text:comment}]})); setComment(""); }}} />
               <button onClick={()=>{ if(comment.trim()){ onComment(comment); setForm(f=>({...f,comments:[...f.comments,{role,text:comment}]})); setComment(""); }}}
                 className="px-3 rounded-lg text-white" style={{ background: ACCENT }}><Send size={16}/></button>
@@ -708,15 +762,15 @@ function AddShotModal({ onClose, onAdd, nextNum }) {
   const [f, setF] = useState({ scene:"", subject:"", desc:"", size:"", type:"", location:"", movement:"", lens:"", inout:"Binnen", prep:0, start:"", end:"", people:0, props:"", dialog:"" });
   const set = (k,v)=>setF(p=>({...p,[k]:v}));
   return (
-    <Modal onClose={onClose} title="Add Shot" subtitle={`Shot #${nextNum} wordt automatisch toegevoegd`}>
+    <Modal onClose={onClose} title="Shot toevoegen" subtitle={`Shot #${nextNum} wordt automatisch toegevoegd`}>
       <div className="space-y-3">
         <Field label="Actie omschrijving"><textarea value={f.desc} onChange={e=>set("desc",e.target.value)} rows={2} className={inputCls} placeholder="Wat gebeurt er in dit shot?" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Scene"><input value={f.scene} onChange={e=>set("scene",e.target.value)} className={inputCls} /></Field>
           <Field label="Locatie"><input value={f.location} onChange={e=>set("location",e.target.value)} className={inputCls} /></Field>
-          <Field label="Shot size"><select value={f.size} onChange={e=>set("size",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_SIZES, f.size).map(o=><option key={o}>{o}</option>)}</select></Field>
-          <Field label="Shot type"><select value={f.type} onChange={e=>set("type",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_TYPES, f.type).map(o=><option key={o}>{o}</option>)}</select></Field>
-          <Field label="Camera movement"><select value={f.movement} onChange={e=>set("movement",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(MOVEMENTS, f.movement).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Type shot"><select value={f.size} onChange={e=>set("size",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_SIZES, f.size).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Soort shot"><select value={f.type} onChange={e=>set("type",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_TYPES, f.type).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Camerabeweging"><select value={f.movement} onChange={e=>set("movement",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(MOVEMENTS, f.movement).map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Lens"><select value={f.lens} onChange={e=>set("lens",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(LENSES, f.lens).map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Binnen/Buiten"><select value={f.inout} onChange={e=>set("inout",e.target.value)} className={inputCls}>{INOUT.map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Prep (m)"><input type="number" value={f.prep} onChange={e=>set("prep",e.target.value)} className={inputCls} /></Field>
@@ -728,15 +782,14 @@ function AddShotModal({ onClose, onAdd, nextNum }) {
       </div>
       <div className="flex gap-2 mt-5">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-full border border-gray-200 font-semibold text-sm">Annuleren</button>
-        <button onClick={() => onAdd(f)} className="flex-1 py-2.5 rounded-full text-white font-semibold text-sm" style={{ background: ACCENT }}>Add Shot</button>
+        <button onClick={() => onAdd(f)} className="flex-1 py-2.5 rounded-full text-white font-semibold text-sm" style={{ background: ACCENT }}>Shot toevoegen</button>
       </div>
     </Modal>
   );
 }
 
 function ShareModal({ onClose, role, setRole, flash, project }) {
-  const slug = slugify(project ? project.name : "shotz");
-  const shareLink = `https://shotz.app/s/${slug}`;
+  const shareLink = window.location.origin;
   const rights = {
     Owner: ["Alles bekijken", "Alles bewerken", "Exporteren / importeren", "Delen"],
     Crew: ["Bekijken", "Shots afvinken", "Notities toevoegen", "Shot details bekijken"],
@@ -750,7 +803,7 @@ function ShareModal({ onClose, role, setRole, flash, project }) {
           <label className="block text-xs font-semibold text-gray-500 uppercase mb-1">Deelbare link</label>
           <div className="flex gap-2">
             <input readOnly value={shareLink} className={inputCls + " bg-gray-50"} />
-            <button onClick={() => flash("Link gekopieerd")} className="px-3 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>Kopieer</button>
+            <button onClick={() => navigator.clipboard.writeText(shareLink).then(() => flash("Link gekopieerd"), () => flash("Kopiëren lukt niet, selecteer de link"))} className="px-3 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>Kopieer</button>
           </div>
         </div>
         <div>
@@ -828,10 +881,11 @@ function ImportModal({ target, onClose, onImport }) {
   );
 }
 
-function ShootTab({ shots, idx, setIdx, cycleStatus, canEdit, onEdit }) {
+function ShootTab({ shots, idx: rawIdx, setIdx, cycleStatus, canEdit, onEdit }) {
+  const idx = Math.max(0, Math.min(rawIdx, shots.length - 1));
   const current = shots[idx];
   const next = shots[idx + 1];
-  if (!current) return null;
+  if (!current) return <div className="text-center text-gray-400 text-sm py-16">Dit project heeft nog geen shots.</div>;
   const done = current.status === "Klaar";
   return (
     <div className="max-w-md mx-auto px-4 pt-5">
@@ -900,13 +954,13 @@ function ShootEditModal({ shot, onClose, onSave }) {
   const [f, setF] = useState({ ...shot });
   const set = (k,v)=>setF(p=>({...p,[k]:v}));
   return (
-    <Modal onClose={onClose} title={`Edit Shot #${shot.num}`} subtitle="Snel aanpassen tijdens de shoot">
+    <Modal onClose={onClose} title={`Shot #${shot.num} bewerken`} subtitle="Snel aanpassen tijdens de shoot">
       <div className="space-y-3">
         <Field label="Locatie"><input value={f.location} onChange={e=>set("location",e.target.value)} className={inputCls} /></Field>
         <Field label="Actie omschrijving"><textarea value={f.desc} onChange={e=>set("desc",e.target.value)} rows={2} className={inputCls} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Shot size"><select value={f.size} onChange={e=>set("size",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_SIZES, f.size).map(o=><option key={o}>{o}</option>)}</select></Field>
-          <Field label="Shot type"><select value={f.type} onChange={e=>set("type",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_TYPES, f.type).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Type shot"><select value={f.size} onChange={e=>set("size",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_SIZES, f.size).map(o=><option key={o}>{o}</option>)}</select></Field>
+          <Field label="Soort shot"><select value={f.type} onChange={e=>set("type",e.target.value)} className={inputCls}><option value="">-</option>{withCurrent(SHOT_TYPES, f.type).map(o=><option key={o}>{o}</option>)}</select></Field>
           <Field label="Starttijd"><input value={f.start} onChange={e=>set("start",e.target.value)} className={inputCls} /></Field>
           <Field label="Eindtijd"><input value={f.end} onChange={e=>set("end",e.target.value)} className={inputCls} /></Field>
         </div>
@@ -979,7 +1033,7 @@ function PdfTab({ project, shots }) {
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-6 pt-8">
       <div className="flex items-center justify-between mb-3">
-        <h1 className="text-2xl md:text-[2rem]">PDF Preview</h1>
+        <h1 className="text-2xl md:text-[2rem]">PDF voorbeeld</h1>
         <div className="flex gap-2">
           <button onClick={downloadPdf} className="flex items-center gap-1.5 px-4 py-2 rounded-full text-white text-sm font-semibold" style={{ background: ACCENT }}>
             <Printer size={16} /> Download PDF

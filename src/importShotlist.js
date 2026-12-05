@@ -9,7 +9,8 @@ const KOPPEN = {
   "camerabeweging": "movement", "camera movement": "movement",
   "medium": "medium",
   "locatie": "location", "location": "location",
-  "voice-overtekst": "dialog", "voice-over text": "dialog",
+  "voice-overtekst": "dialog", "voice-over text": "dialog", "voice-over": "dialog",
+  "soort shot": "type", "lens": "lens",
   "opmerkingen": "notes", "notes": "notes",
   "gedraaid": "gedraaid",
 };
@@ -39,8 +40,8 @@ export function parseShotlistRows(rows) {
     if (!Number.isInteger(num) || num <= 0) continue; // blokrij (aankomst, pauze, uitloop)
     const [start = "", end = ""] = (r.tijd || "").split(/\s*-\s*/);
     shots.push({
-      id: num, num, scene: sectie, subject: "", desc: r.desc || "", size: r.size || "", type: "",
-      location: r.location || "", movement: r.movement || "", lens: "", inout: "Binnen", prep: 0,
+      id: shots.length + 1, num, /* eigen id: shotnummers kunnen dubbel voorkomen */ scene: sectie, subject: "", desc: r.desc || "", size: r.size || "", type: r.type || "",
+      location: r.location || "", movement: r.movement || "", lens: r.lens || "", inout: "Binnen", prep: 0,
       start, end, people: 0, props: "", dialog: r.dialog || "", notes: r.notes || "", medium: r.medium || "",
       status: r.gedraaid === "✓" ? "Klaar" : "Niet klaar", img: null, comments: [],
     });

@@ -16,4 +16,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node src/importShotlist.check.js
+      - run: node src/merge.check.js
       - run: curl -fsS https://shotz-two.vercel.app/ | grep -q '<div id="root">'
