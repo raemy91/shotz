@@ -80,6 +80,26 @@ function withCurrent(list, value) {
   return value && !list.includes(value) ? [value, ...list] : list;
 }
 
+// Kolommen in dezelfde volgorde als de Excel van de Shotlist-agent. Lege kolommen vallen weg.
+const COLUMNS = [
+  { key: "tijd", label: "Tijdvlak", get: s => s.start && s.end ? `${s.start} - ${s.end}` : (s.start || ""), nowrap: true },
+  { key: "num", label: "Shot", always: true, bold: true },
+  { key: "desc", label: "Scene / Actie", always: true, wide: true },
+  { key: "size", label: "Type shot", nowrap: true },
+  { key: "type", label: "Soort shot", nowrap: true },
+  { key: "movement", label: "Camerabeweging", nowrap: true },
+  { key: "lens", label: "Lens", nowrap: true },
+  { key: "medium", label: "Medium", nowrap: true },
+  { key: "location", label: "Locatie" },
+  { key: "dialog", label: "Voice-over", wide: true },
+  { key: "notes", label: "Opmerkingen", wide: true },
+];
+const cellValue = (c, s) => String((c.get ? c.get(s) : s[c.key]) ?? "");
+function visibleColumns(shots) {
+  return COLUMNS.filter(c => c.always || shots.some(s => cellValue(c, s).trim()));
+}
+const esc = v => v.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
 function Toast({ msg }) {
   if (!msg) return null;
   return (
@@ -412,6 +432,7 @@ function ShotlistTab(props) {
   const { project, shots, view, setView, search, setSearch, sortBy, setSortBy,
     filterStatus, setFilterStatus, onOpenDetail, onAdd, onImport, onExportPdf,
     onExportExcel, cycleStatus, canEdit, doneCount, total, canEditAll, onRename } = props;
+  const cols = visibleColumns(shots);
   return (
     <div className="max-w-7xl mx-auto px-3 md:px-5 pt-4">
       <div className="flex items-center justify-between mb-3">
@@ -467,29 +488,17 @@ function ShotlistTab(props) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 text-left text-xs uppercase text-gray-500">
-                  <th className="px-3 py-3 font-semibold">Status</th><th className="px-3 py-3 font-semibold">Image</th>
-                  <th className="px-3 py-3 font-semibold">#</th><th className="px-3 py-3 font-semibold">Time</th>
-                  <th className="px-3 py-3 font-semibold">Shot size</th><th className="px-3 py-3 font-semibold">Shot type</th>
-                  <th className="px-3 py-3 font-semibold">Location</th><th className="px-3 py-3 font-semibold min-w-[200px]">Action</th>
-                  <th className="px-3 py-3 font-semibold">Movement</th><th className="px-3 py-3 font-semibold">Lens</th>
-                  <th className="px-3 py-3 font-semibold">Start</th><th className="px-3 py-3 font-semibold">End</th>
+                  <th className="px-3 py-3 font-semibold">Gedraaid</th>
+                  {cols.map(c => <th key={c.key} className={`px-3 py-3 font-semibold ${c.wide ? "min-w-[200px]" : ""}`}>{c.label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {shots.map(s => (
-                  <tr key={s.id} onClick={() => onOpenDetail(s)} className="border-b border-gray-100 hover:bg-blue-50/40 cursor-pointer transition">
+                  <tr key={s.id} onClick={() => onOpenDetail(s)} className="border-b border-gray-100 hover:bg-blue-50/40 cursor-pointer transition align-top">
                     <td className="px-3 py-3" onClick={e => e.stopPropagation()}><StatusDot status={s.status} onClick={() => cycleStatus(s.id)} canEdit={canEdit} /></td>
-                    <td className="px-3 py-3"><div className="w-16"><ImageBox img={s.img} /></div></td>
-                    <td className="px-3 py-3 font-bold">{s.num}</td>
-                    <td className="px-3 py-3 text-gray-500 whitespace-nowrap">{s.prep}m</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.size}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.type}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.location}</td>
-                    <td className="px-3 py-3 text-gray-600">{s.desc}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.movement}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.lens}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.start}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{s.end}</td>
+                    {cols.map(c => (
+                      <td key={c.key} className={`px-3 py-3 ${c.nowrap ? "whitespace-nowrap" : ""} ${c.bold ? "font-bold" : ""} ${c.wide ? "text-gray-600" : ""}`}>{cellValue(c, s)}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -806,19 +815,11 @@ function PdfTab({ project, shots }) {
   const sorted = [...shots].sort((a,b)=>a.num-b.num);
   const projName = project.name;
   const projClient = project.client;
+  const cols = visibleColumns(sorted);
 
   function downloadPdf() {
-    const rows = sorted.map(s => `
-      <tr>
-        <td>${s.num}</td>
-        <td>${s.size || ""}</td>
-        <td>${s.type || ""}</td>
-        <td>${s.location || ""}</td>
-        <td>${(s.desc || "").replace(/</g, "&lt;")}</td>
-        <td>${s.start || ""}</td>
-        <td>${s.end || ""}</td>
-      </tr>`).join("");
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Shotz - ${projName}</title>
+    const rows = sorted.map(s => `<tr><td>${s.status === "Klaar" ? "✓" : ""}</td>${cols.map(c => `<td>${esc(cellValue(c, s))}</td>`).join("")}</tr>`).join("");
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Shotz - ${esc(projName)}</title>
       <style>
         body{font-family:-apple-system,system-ui,sans-serif;color:#0A0A0A;padding:24px;}
         h1{font-size:20px;margin:0 0 2px;}
@@ -828,10 +829,10 @@ function PdfTab({ project, shots }) {
         td{border-bottom:1px solid #eee;padding:6px 4px;vertical-align:top;}
         thead{display:table-header-group;}
       </style></head><body>
-      <h1>Shotz — ${projName}</h1>
-      <div class="sub">${projClient} · ${new Date().toLocaleDateString("nl-NL")}</div>
+      <h1>${esc(projName)}</h1>
+      <div class="sub">${esc(projClient)} · ${new Date().toLocaleDateString("nl-NL")}</div>
       <table><thead><tr>
-        <th>#</th><th>Size</th><th>Type</th><th>Location</th><th>Action</th><th>Start</th><th>End</th>
+        <th>✓</th>${cols.map(c => `<th>${c.label}</th>`).join("")}
       </tr></thead><tbody>${rows}</tbody></table>
       </body></html>`;
     const w = window.open("", "_blank");
@@ -868,33 +869,19 @@ function PdfTab({ project, shots }) {
         <table className="w-full text-xs min-w-[600px]">
           <thead>
             <tr className="border-b border-gray-300 text-left uppercase text-gray-500">
-              <th className="py-2 pr-2">Image</th><th className="py-2 pr-2">#</th><th className="py-2 pr-2">Size</th>
-              <th className="py-2 pr-2">Type</th><th className="py-2 pr-2">Location</th><th className="py-2 pr-2 min-w-[160px]">Action</th>
-              <th className="py-2 pr-2">Start</th><th className="py-2 pr-2">End</th>
+              <th className="py-2 pr-2">✓</th>
+              {cols.map(c => <th key={c.key} className={`py-2 pr-2 ${c.wide ? "min-w-[160px]" : ""}`}>{c.label}</th>)}
             </tr>
           </thead>
           <tbody>
-            {sorted.map(s => {
-              return (
-                <tr key={s.id} className="border-b border-gray-100">
-                  <td className="py-2 pr-2">
-                    {s.img
-                      ? <img src={s.img} alt="" className="w-12 h-9 object-cover rounded border border-gray-200" />
-                      : <div className="w-12 h-9 rounded border border-dashed border-gray-200" style={{ background: "#F8FAFC" }} />}
-                  </td>
-                  <td className="py-2 pr-2 font-bold">{s.num}</td>
-                  <td className="py-2 pr-2">{s.size}</td>
-                  <td className="py-2 pr-2">{s.type}</td>
-                  <td className="py-2 pr-2">{s.location}</td>
-                  <td className="py-2 pr-2 text-gray-600">{s.desc}</td>
-                  <td className="py-2 pr-2">{s.start}</td>
-                  <td className="py-2 pr-2">{s.end}</td>
-                </tr>
-              );
-            })}
+            {sorted.map(s => (
+              <tr key={s.id} className="border-b border-gray-100 align-top">
+                <td className="py-2 pr-2">{s.status === "Klaar" ? "✓" : ""}</td>
+                {cols.map(c => <td key={c.key} className={`py-2 pr-2 ${c.bold ? "font-bold" : ""} ${c.wide ? "text-gray-600" : ""}`}>{cellValue(c, s)}</td>)}
+              </tr>
+            ))}
           </tbody>
         </table>
-        <p className="text-right text-xs text-gray-400 mt-4">1 of 1</p>
       </div>
     </div>
   );
