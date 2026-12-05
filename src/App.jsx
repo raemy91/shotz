@@ -248,8 +248,10 @@ export default function Shotz() {
     return newP;
   }
 
+  // Vanuit een leeg project komen de shots in dat project; anders wordt het een nieuw project
   function importProject({ name, client, shots: imported }) {
-    const p = addProject({ name, client, status: "Gepland" });
+    const target = showImport !== "new" && showImport;
+    const p = target || addProject({ name, client, status: "Gepland" });
     setShotsByProject(m => ({ ...m, [p.id]: imported }));
     setShowImport(false);
     openProject(p);
@@ -350,7 +352,7 @@ export default function Shotz() {
       <main className="pb-20 md:pb-6">
         {tab === "projects" && (
           <ProjectsTab projects={projects} shotsByProject={shotsByProject} onOpen={openProject} canEdit={canEditAll}
-            onImport={() => setShowImport(true)}
+            onImport={() => setShowImport("new")}
             onNew={() => setShowNewProject(true)}
             onRename={(p) => setEditingProject(p)}
             onDelete={(p) => setDeletingProject(p)} />
@@ -365,7 +367,7 @@ export default function Shotz() {
           <ShotlistTab project={activeProject} shots={visibleShots} view={view} setView={setView}
             search={search} setSearch={setSearch} sortBy={sortBy} setSortBy={setSortBy}
             filterStatus={filterStatus} setFilterStatus={setFilterStatus}
-            onOpenDetail={s => setDetailShot(s)} onAdd={() => setShowAdd(true)} onImport={() => setShowImport(true)}
+            onOpenDetail={s => setDetailShot(s)} onAdd={() => setShowAdd(true)} onImport={() => setShowImport(shots.length ? "new" : activeProject)}
             onExportPdf={() => setTab("pdf")} onExportExcel={() => flash("Excel export generated")}
             cycleStatus={cycleStatus} canEdit={canEdit} doneCount={doneCount} total={shots.length}
             canEditAll={canEditAll} onRename={() => activeProject && setEditingProject(activeProject)} />
@@ -394,7 +396,7 @@ export default function Shotz() {
       )}
       {showAdd && <AddShotModal onClose={() => setShowAdd(false)} onAdd={(d) => { addShot(d); setShowAdd(false); }} nextNum={nextShotNumber(shots)} />}
       {showShare && <ShareModal onClose={() => setShowShare(false)} role={role} setRole={setRole} flash={flash} project={activeProject} />}
-      {showImport && <ImportModal onClose={() => setShowImport(false)} onImport={importProject} />}
+      {showImport && <ImportModal target={showImport !== "new" ? showImport : null} onClose={() => setShowImport(false)} onImport={importProject} />}
       {editingShoot && (
         <ShootEditModal shot={[...shots].sort((a,b)=>a.num-b.num)[shootIdx]} onClose={() => setEditingShoot(false)}
           onSave={(u) => { updateShot(u); setEditingShoot(false); flash("Shot bijgewerkt"); }} />
@@ -727,7 +729,7 @@ function ShareModal({ onClose, role, setRole, flash, project }) {
   );
 }
 
-function ImportModal({ onClose, onImport }) {
+function ImportModal({ target, onClose, onImport }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -752,7 +754,7 @@ function ImportModal({ onClose, onImport }) {
     }
   }
   return (
-    <Modal onClose={onClose} title="Importeer Excel" subtitle="Shotlist van de Shotlist-agent wordt een nieuw project">
+    <Modal onClose={onClose} title="Importeer Excel" subtitle={target ? `Shots komen in project "${target.name}"` : "Shotlist van de Shotlist-agent wordt een nieuw project"}>
       <label
         onDragOver={e => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
