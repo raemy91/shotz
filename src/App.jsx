@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import { createClient } from "@supabase/supabase-js";
 import { importShotlistFile } from "./importShotlist.js";
 import {
   Film, Plus, Search, Download, Upload, Play, Share2, X, Check,
@@ -6,6 +7,14 @@ import {
   Mic, User, MapPin, Clock, MessageSquare, FileText, LayoutGrid,
   List, Send, Eye, Users, Aperture, Trash2, Pencil, Printer
 } from "lucide-react";
+
+// ====== SUPABASE INSTELLINGEN ======
+// Je URL staat hieronder al ingevuld.
+// Vul bij SUPABASE_KEY je eigen "anon public" key in (tussen de aanhalingstekens).
+const SUPABASE_URL = "https://suxhjxcrgnootnlhdjcx.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1eGhqeGNyZ25vb3RubGhkamN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMzYwMTAsImV4cCI6MjA5NzYxMjAxMH0.tZyJo_wpffB8jtyF1fYA21ZU0Sa1_mXhsRAG9NgNYwM";
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+// ===================================
 
 const BLUE = "#0F9FEC";
 const DARK = "#0A0A0A";
@@ -49,7 +58,7 @@ const INITIAL_PROJECTS = [
   { id: "p4", name: "Wedding Film", client: "Particulier", date: "2026-08-15", status: "Gepland" },
 ];
 
-// Alles wordt in de browser bewaard onder deze sleutel. ponytail: alleen op dit apparaat; delen met crew vraagt later een database.
+// Opslag: online in Supabase (rij "shotz-v2"), plus een kopie in de browser voor als er geen internet is.
 const STORAGE_KEY = "shotz-v2";
 
 const PROJECT_STATUSES = ["Concept", "Gepland", "In productie", "Afgerond"];
@@ -174,20 +183,61 @@ export default function Shotz() {
   const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
 
+  // ====== SUPABASE: laden & opslaan ======
+  // Eerst de online versie laden; pas daarna opslaan, anders overschrijft de demodata de database.
+  const [loaded, setLoaded] = useState(false);
+  const saveTimer = useRef(null);
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const { data: rows, error } = await supabase
+          .from("projects").select("slug, data").in("slug", ["shotz-v2", "shotz-main", "shotz-shots"]);
+        if (error) throw error;
+        const row = slug => rows.find(r => r.slug === slug)?.data;
+        const v2 = row("shotz-v2");
+        if (v2 && v2.projects && v2.shotsByProject) {
+          setProjects(v2.projects);
+          setShotsByProject(v2.shotsByProject);
+        } else if (row("shotz-main")) {
+          // Oude opslag (juni 2026): een lijst projecten en een losse lijst shots, die bij het eerste project hoorden
+          const oldProjects = row("shotz-main");
+          setProjects(oldProjects);
+          setShotsByProject({ [oldProjects[0]?.id]: row("shotz-shots") || [] });
+        }
+      } catch (e) {
+        console.error("Laden mislukt:", e);
+        flash("Geen verbinding: je werkt met de kopie op dit apparaat");
+      } finally {
+        setLoaded(true);
+      }
+    }
+    load();
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects, shotsByProject, activeId })); } catch {}
+    if (!loaded) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      const { error } = await supabase.from("projects").upsert(
+        { slug: "shotz-v2", name: "Shotz", data: { projects, shotsByProject } },
+        { onConflict: "slug" }
+      );
+      if (error) { console.error("Opslaan mislukt:", error); flash("Online opslaan mislukt, wel bewaard op dit apparaat"); }
+    }, 600);
+  }, [projects, shotsByProject, activeId, loaded]);
+  // =======================================
+
   const canEdit = role === "Owner" || role === "Crew";
   const canEditAll = role === "Owner";
   const canComment = role !== "Viewer";
 
   function flash(msg) { setToast(msg); setTimeout(() => setToast(""), 1800); }
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (typeof document !== "undefined") document.title = "Shotz";
   }, []);
-
-  React.useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects, shotsByProject, activeId })); }
-    catch { flash("Opslaan mislukt: opslag van de browser is vol"); }
-  }, [projects, shotsByProject, activeId]);
 
   function addProject(data) {
     const newP = {
@@ -747,7 +797,7 @@ function ShootTab({ shots, idx, setIdx, cycleStatus, canEdit, onEdit }) {
         {current.notes && <p className="text-xs text-amber-800 mt-2 bg-amber-50 rounded-lg p-3">{current.notes}</p>}
         {canEdit && (
           <button onClick={onEdit} className="w-full mt-4 py-2.5 rounded-xl border border-gray-200 font-semibold text-sm flex items-center justify-center gap-2">
-            <Edit3 size={16} /> Edit current shot
+            <Edit3 size={16} /> Bewerk dit shot
           </button>
         )}
         <button onClick={() => cycleStatus(current.id)}
