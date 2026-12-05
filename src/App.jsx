@@ -398,6 +398,16 @@ export default function Shotz() {
             onRename={(p) => setEditingProject(p)}
             onDelete={(p) => setDeletingProject(p)} />
         )}
+        {(tab === "shotlist" || tab === "shoot") && projects.length > 0 && (
+          <div className={`${tab === "shoot" ? "max-w-md" : "max-w-7xl md:px-6"} mx-auto px-4 pt-6`}>
+            <select aria-label="Project kiezen" value={activeId || ""}
+              onChange={e => { setShootIdx(0); goTo(tab, e.target.value); }}
+              className="w-full md:w-auto md:min-w-[280px] bg-gray-50 border border-gray-200 rounded-full px-4 py-2.5 text-sm text-gray-900 focus:outline-none focus:border-violet-400">
+              {!activeProject && <option value="" disabled>Kies een project</option>}
+              {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+        )}
         {tab !== "projects" && !activeProject && (
           <div className="text-center text-gray-400 text-sm py-16">
             Kies eerst een project.
