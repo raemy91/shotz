@@ -8,7 +8,13 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
     steps:
+      # GitHub zet geplande workflows uit na 60 dagen zonder commits; opnieuw aanzetten reset die teller.
+      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-wakker.yml/enable" && gh api -X PUT "repos/${{ github.repository }}/actions/workflows/bugcheck.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: |
           curl -fsS "https://suxhjxcrgnootnlhdjcx.supabase.co/rest/v1/projects?select=slug&limit=1" \
             -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1eGhqeGNyZ25vb3RubGhkamN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMzYwMTAsImV4cCI6MjA5NzYxMjAxMH0.tZyJo_wpffB8jtyF1fYA21ZU0Sa1_mXhsRAG9NgNYwM" -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1eGhqeGNyZ25vb3RubGhkamN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwMzYwMTAsImV4cCI6MjA5NzYxMjAxMH0.tZyJo_wpffB8jtyF1fYA21ZU0Sa1_mXhsRAG9NgNYwM"

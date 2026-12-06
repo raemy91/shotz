@@ -18,3 +18,47 @@ jobs:
       - run: node src/importShotlist.check.js
       - run: node src/merge.check.js
       - run: curl -fsS https://shotz-two.vercel.app/ | grep -q '<div id="root">'
+
+  # Faalt de check, dan zoekt Claude de oorzaak, repareert die op een aparte branch
+  # en opent een pull request. Niets gaat live zonder dat jij die PR goedkeurt.
+  herstel:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            De wekelijkse bugcheck van deze app is mislukt. Draai zelf de stappen uit
+            .github/workflows/bugcheck.yml (npm run build, node src/importShotlist.check.js,
+            node src/merge.check.js, curl naar https://shotz-two.vercel.app/) om de fout te zien.
+            Zoek de oorzaak en herstel die met de kleinst mogelijke wijziging in de code.
+            Controleer daarna dat alle stappen slagen. Commit en push niets; dat doet de workflow.
+            Ligt de fout buiten de code (bijv. Vercel of Supabase plat), wijzig dan niets en
+            schrijf je bevinding in HERSTEL.md.
+          claude_args: --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm *),Bash(node *),Bash(curl *),Bash(git diff*),Bash(git status*)"
+      - name: Pull request openen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -z "$(git status --porcelain)" ] && { echo "Geen wijzigingen."; exit 0; }
+          branch="herstel/${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch" && git add -A && git commit -m "Automatisch herstel na mislukte bugcheck" && git push origin "$branch"
+          body="Bugcheck mislukt: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Controleer de wijziging en merge als het klopt."
+          # ponytail: zonder de repo-instelling 'Allow GitHub Actions to create pull requests' wordt het een issue met link
+          gh pr create --title "Automatisch herstel bugcheck" --body "$body" --head "$branch" \
+            || gh issue create --title "Automatisch herstel klaar om te bekijken" \
+                 --body "$body Maak de pull request hier: ${{ github.server_url }}/${{ github.repository }}/compare/$branch?expand=1"
